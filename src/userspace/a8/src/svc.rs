@@ -634,7 +634,8 @@ pub fn uplink(c: &Conf, chans: &[u32], mac: &str) -> Spec {
         vec![f("/run/a8/uplink.conf", t)],
     )
 }
-pub fn dropbear(c: &Conf) -> Option<Spec> {
+/// `tunnel`: our address in the management tunnel. Not before it exists: dropbear does not listen on an address that comes later.
+pub fn dropbear(c: &Conf, tunnel: Option<Ipv4Addr>) -> Option<Spec> {
     if !c.on("ssh.on") || !c.on("setup.done") {
         return None;
     }
@@ -643,7 +644,7 @@ pub fn dropbear(c: &Conf) -> Option<Spec> {
         .list("ssh.key")
         .fold(String::new(), |s, (_, k)| s + k + "\n");
     let at = format!("{}:22", lan(c).0);
-    let far = format!("{}:22", c.get("mgmt.ip"));
+    let far = tunnel.map(|a| format!("{a}:22"));
     let mut a = vec![
         "/sbin/dropbear",
         "-F",
@@ -661,8 +662,8 @@ pub fn dropbear(c: &Conf) -> Option<Spec> {
         "-p",
         &at,
     ];
-    if c.on("mgmt.on") {
-        a.extend(["-p", &far])
+    if let Some(f) = &far {
+        a.extend(["-p", f])
     }
     Some(spec(
         "ssh",

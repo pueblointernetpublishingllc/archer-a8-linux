@@ -103,6 +103,7 @@ struct Try {
     at: Instant,
 }
 /// `net`: a public time server answered since the address came, `miss`: questions in a row without an answer.
+/// `vote`: a time that is far from ours, and waits for a second server to say the same.
 struct Clock {
     at: Instant,
     net: bool,
@@ -112,6 +113,12 @@ struct Clock {
     wait: u64,
     idx: usize,
     sock: Option<(UdpSocket, [u8; 8])>,
+    vote: Option<Vote>,
+}
+struct Vote {
+    from: IpAddr,
+    t: i64,
+    at: Instant,
 }
 /// The client that brings the internet over Wi-Fi: what it told us last.
 #[derive(Default)]
@@ -193,6 +200,7 @@ struct Core {
     log_size: usize,
     pipe: Option<std::io::PipeWriter>,
     clock: Clock,
+    far: Option<Ipv4Addr>, // our address in the management tunnel, once it is there
     vpn_ep: Option<SocketAddr>,
     vpn_try: Option<Instant>,
     proven: bool,
@@ -829,7 +837,9 @@ impl Core {
         };
         self.deaf.tried += 1;
         if what == Cure::Router {
-            self.logs("Wi-Fi internet: still no answer from the other router; restarting this router");
+            self.logs(
+                "Wi-Fi internet: still no answer from the other router; restarting this router",
+            );
             self.later = Some((Later::Reboot, Instant::now()));
             return;
         }
@@ -1281,7 +1291,7 @@ impl Core {
                 &hex(&self.mac[4..]),
             ))
         }
-        want.extend(svc::dropbear(c));
+        want.extend(svc::dropbear(c, self.far));
         let pipe = &self.pipe;
         svc::reconcile(&mut self.run, want, &|| {
             pipe.as_ref()
@@ -1349,6 +1359,7 @@ impl Core {
             ip("mgmt.hub"),
         ) else {
             self.net.delete("wgmgmt");
+            self.far = None;
             self.sig[3] = s;
             return Ok(());
         };
@@ -1370,6 +1381,7 @@ impl Core {
         self.net.up(i, true)?;
         self.net
             .route(Some((hub.into(), 32)), false, None, i, 5, 254)?;
+        self.far = Some(me);
         self.sig[3] = s;
         Ok(())
     }
@@ -1502,6 +1514,14 @@ impl Core {
                 self.refresh();
                 if self.v4.clash {
                     self.logs("the internet side uses the same address range as the home network; change the home network address")
+                }
+                if self.c.on("mgmt.on")
+                    && ["mgmt.ip", "mgmt.hub"]
+                        .iter()
+                        .filter_map(|k| self.c.get(k).parse::<Ipv4Addr>().ok())
+                        .any(|a| u32::from(a) & conf::mask(len) == u32::from(ip) & conf::mask(len))
+                {
+                    self.logs("the internet side uses the same address range as the management tunnel; give the tunnel other addresses (NET= of hub-add-router.sh)")
                 }
                 self.clock.next = Instant::now();
             }
@@ -2656,11 +2676,20 @@ impl Core {
             let mut b = [0u8; 96];
             if let Ok(n) = s.recv(&mut b) {
                 if let Some(t) = sntp_time(&b[..n], id, built()) {
-                    let world = s.peer_addr().is_ok_and(|a| public(a.ip()));
-                    if world {
+                    let from = s
+                        .peer_addr()
+                        .map_or(Ipv4Addr::UNSPECIFIED.into(), |a| a.ip());
+                    if public(from) {
                         (self.clock.net, self.clock.miss) = (true, 0)
                     }
                     let off = t - now();
+                    if off.abs() > STEP && !self.vote(from, t) {
+                        self.clock.sock = None;
+                        self.clock.wait = self.clock.wait.min(16);
+                        self.clock.next = Instant::now() + Duration::from_secs(1);
+                        return;
+                    }
+                    self.clock.vote = None;
                     if off.abs() > 1 {
                         let _ = sys::set_clock(t);
                     }
@@ -2673,9 +2702,11 @@ impl Core {
                     // often enough to notice when the internet stops working behind a connection that looks fine
                     (self.clock.next, self.clock.wait) =
                         (Instant::now() + Duration::from_secs(64), 4);
-                    // remember roughly what year it is for the next start (one flash write a month)
-                    if t - self.c.get("time.last").parse::<i64>().unwrap_or(0) > 30 * 86400 {
-                        let _ = self.c.set("time.last", &t.to_string());
+                    // Remember the date for the next start, once a day. The hub of the management tunnel refuses a
+                    // handshake that is older than the last one it has seen, so a clock far behind keeps us out.
+                    let last = self.c.get("time.last").parse::<i64>().unwrap_or(0);
+                    if (t - last).abs() > 86400 {
+                        self.keep_time();
                         if self.ready() {
                             let _ = self.save();
                         }
@@ -2722,7 +2753,9 @@ impl Core {
         self.clock.idx += 1;
         self.clock.next = Instant::now() + Duration::from_secs(self.clock.wait);
         if self.clock.idx % srv.len() == 0 {
-            self.clock.wait = (self.clock.wait * 2).min(64)
+            // quicker while a time waits to be confirmed: all servers are asked again within two minutes
+            self.clock.wait =
+                (self.clock.wait * 2).min(if self.clock.vote.is_some() { 16 } else { 64 })
         }
         let id = sys::random::<8>();
         let mut q = [0u8; 48];
@@ -2737,6 +2770,32 @@ impl Core {
             })
             .ok()
             .map(|s| (s, id));
+    }
+
+    /// A big step of the clock needs two servers that agree, at least one of them on the internet. If only one ever
+    /// answers, its time is used after LONE seconds: better than none.
+    fn vote(&mut self, from: IpAddr, t: i64) -> bool {
+        match weigh(self.clock.vote.as_ref(), from, t, Instant::now()) {
+            Weigh::Take => true,
+            Weigh::Alone => {
+                self.logs(&format!(
+                    "clock: only {from} answers, its time is used although nobody confirms it"
+                ));
+                true
+            }
+            Weigh::Keep => false,
+            Weigh::New => {
+                self.clock.vote = Some(Vote {
+                    from,
+                    t,
+                    at: Instant::now(),
+                });
+                false
+            }
+        }
+    }
+    fn keep_time(&mut self) {
+        let _ = self.c.set("time.last", &now().to_string());
     }
 
     fn tick(&mut self) {
@@ -2983,8 +3042,15 @@ impl Core {
     fn finish(&mut self, what: Later) -> ! {
         self.feed();
         // a restart on purpose says nothing against the radio: take the note away, or the next start leaves it off
-        if self.prove.is_some() && self.wifi != "starting" {
+        let calm = self.prove.is_some() && self.wifi != "starting";
+        if calm {
             let _ = self.c.set("radio.state", "");
+        }
+        let time = self.clock.synced && self.ready() && what != Later::Factory;
+        if time {
+            self.keep_time() // the next start goes on from here until a time server answers
+        }
+        if calm || time {
             let _ = self.save();
         }
         self.lamp(0, 3);
@@ -3083,6 +3149,32 @@ pub fn sntp_time(b: &[u8], id: &[u8; 8], build: i64) -> Option<i64> {
     }
     let t = u32::from_be_bytes([b[40], b[41], b[42], b[43]]).wrapping_sub(2_208_988_800) as i64;
     (t >= build && t < build + 20 * 365 * 86400).then_some(t)
+}
+/// A step of the clock up to this many seconds is taken from one server.
+const STEP: i64 = 600;
+/// So long a second server is looked for before the only one that answers is believed.
+const LONE: u64 = 300;
+#[derive(PartialEq, Debug)]
+enum Weigh {
+    Take,
+    Alone,
+    Keep,
+    New,
+}
+/// What to do with a time that is far from ours, given the one that is already waiting.
+fn weigh(vote: Option<&Vote>, from: IpAddr, t: i64, at: Instant) -> Weigh {
+    let Some(v) = vote else { return Weigh::New };
+    let age = at.duration_since(v.at).as_secs();
+    let same = (t - v.t - age as i64).abs() <= 60;
+    if same && v.from != from && (public(v.from) || public(from)) {
+        Weigh::Take
+    } else if same && age >= LONE {
+        Weigh::Alone
+    } else if same || public(v.from) && !public(from) {
+        Weigh::Keep // the local network does not push out what the internet says
+    } else {
+        Weigh::New
+    }
 }
 /// Not an address of a private or special range: an answer from there came over the internet.
 fn public(a: IpAddr) -> bool {
@@ -3278,7 +3370,9 @@ pub fn main() -> Result<()> {
             wait: 4,
             idx: 0,
             sock: None,
+            vote: None,
         },
+        far: None,
         vpn_ep: None,
         vpn_try: None,
         sig: [0; 4],
@@ -3495,7 +3589,10 @@ mod tests {
             }
             o
         };
-        assert_eq!(day(true), [(30, Cure::Wifi), (120, Cure::Wifi), (300, Cure::Router)]);
+        assert_eq!(
+            day(true),
+            [(30, Cure::Wifi), (120, Cure::Wifi), (300, Cure::Router)]
+        );
         assert_eq!(
             day(false).iter().map(|x| x.0).collect::<Vec<_>>(),
             [30, 120, 300, 1800, 3600, 5400]
@@ -3516,6 +3613,28 @@ mod tests {
                 && sntp_time(&b, &id, 1_900_000_000).is_none()
                 && sntp_time(&b[..47], &id, 0).is_none()
         );
+    }
+    #[test]
+    fn two_clocks() {
+        let (home, a, b) = ("192.168.1.1", "162.159.200.1", "216.239.35.0");
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let t0 = Instant::now();
+        let v = |from, t| Vote {
+            from: ip(from),
+            t,
+            at: t0,
+        };
+        let go = |v: &Vote, from, t, s| weigh(Some(v), ip(from), t, t0 + Duration::from_secs(s));
+        assert_eq!(weigh(None, ip(a), 1000, t0), Weigh::New);
+        assert_eq!(go(&v(a, 1000), b, 1003, 2), Weigh::Take);
+        assert_eq!(go(&v(home, 1000), a, 1003, 2), Weigh::Take);
+        assert_eq!(go(&v(home, 9_000_000), a, 1000, 2), Weigh::New);
+        assert_eq!(go(&v(a, 1000), home, 9_000_000, 2), Weigh::Keep);
+        // two on the local network may be the same machine
+        assert_eq!(go(&v(home, 1000), "10.0.0.1", 1003, 2), Weigh::Keep);
+        assert_eq!(go(&v(home, 1000), home, 1100, 100), Weigh::Keep);
+        assert_eq!(go(&v(home, 1000), home, 1300, 300), Weigh::Alone);
+        assert_eq!(go(&v(home, 1000), home, 5000, 300), Weigh::New);
     }
     #[test]
     fn prefixes() {

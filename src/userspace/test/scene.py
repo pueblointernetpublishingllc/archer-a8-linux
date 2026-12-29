@@ -13,7 +13,7 @@ def isp_up(v):
     v.wait('READY', 60); time.sleep(.5)
     v.sh('for i in /sys/class/net/eth*; do case $(cat $i/address) in *b1) W=${i##*/};; *) U=${i##*/};; esac; done; ip link set $W up; ip link set $U up; ip addr add 10.0.2.15/24 dev $U; echo 1 > /proc/sys/net/ipv4/ip_forward; ip addr add 198.51.100.1/24 dev $W')
     v.sh('for a in 93.184.215.5 93.184.215.6 93.184.215.66 9.9.9.9 149.112.112.112; do ip addr add $a/32 dev lo; done; for n in 162.159.200.0/24 216.239.35.0/24 129.6.15.0/24; do ip route add $n via 198.51.100.2; done')
-    v.sh('dnsmasq -u root -p 0 -i $W --dhcp-range=198.51.100.50,198.51.100.60,255.255.255.0,600 --dhcp-option=3,198.51.100.1 --dhcp-option=6,198.51.100.2 -l /tmp/leases -x /tmp/dm.pid')
+    v.sh('dnsmasq -u root -p 0 -i $W --dhcp-range=198.51.100.50,198.51.100.60,255.255.255.0,600 --dhcp-option=3,198.51.100.1 --dhcp-option=6,198.51.100.2 --dhcp-option=42,198.51.100.2 -l /tmp/leases -x /tmp/dm.pid')
     serve(v, 80, 'you are $TCPREMOTEADDR')
     v.sh('tcpsvd 9.9.9.9 853 nc 10.0.2.2 8853 & tcpsvd 149.112.112.112 853 nc 10.0.2.2 8853 & tcpsvd 93.184.215.5 443 nc 10.0.2.2 8443 & sleep 0')
 def client_vm(): return VM('client', ['-initrd', initrd('client', {'bin/dbclient': rd(O + '/ssh-test'), 'bin/dropbearkey': '->dbclient'}), '-append', 'console=ttyAMA0 quiet mac80211_hwsim.radios=0 rdinit=/init', *nic(5002, '02:00:00:00:00:c1'), *slirp(',hostfwd=tcp:127.0.0.1:8080-:8080,hostfwd=tcp:127.0.0.1:8444-:8444,hostfwd=tcp:127.0.0.1:2222-:2222')])
@@ -64,8 +64,8 @@ def strangers(c, home):
         if 429 in got: break
     source(c, home.split('.')[-1]); return got
 class Scene: pass
-def scene(setup=True, isp=True, files={}, **kw):	# files: extra ones for the provider's machine
-    s = Scene(); s.wan = Wire(5001, '02:00:00:00:00:99'); s.lan = Wire(5002, '02:00:00:00:00:98'); s.I = Isp(s.wan); s.dot = Dot('good')
+def scene(setup=True, isp=True, files={}, says={}, **kw):	# files: extra ones for the provider's machine; says: see Isp.at
+    s = Scene(); s.wan = Wire(5001, '02:00:00:00:00:99'); s.lan = Wire(5002, '02:00:00:00:00:98'); s.I = Isp(s.wan); s.I.says = dict(says); s.dot = Dot('good')
     s.r = router(**kw); s.c = client_vm()
     if isp: s.v = isp_vm(files); isp_up(s.v)
     client_up(s.c); shell(s.r); s.L = lease(s.c); s.w = Web(); until(lambda: s.w('hello')[0] == 200, 20)

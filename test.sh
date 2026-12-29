@@ -15,7 +15,7 @@ prepare(){ set -e
 	K=/w/build/kernel-a8-test box sh /w/src/kernel/build.sh uplinktest base net pppoe wireguard sqm wifi zram crashlog regmodel wired-test; }
 unit(){ (cd $U; ./rk ./test-host.sh | grep "test result" | head -1); }
 lab(){
-	printf '%s\n' basic guest wifi wan vpn mgmt update "low 24" "uplink main" "uplink small" "uplink guard" "lonely nobody" "lonely visit" | (cd $U; xargs -P "$J" -I{} bash -c 'set -- $1; l=../../build/userspace/lab/$(echo "$*" | tr " " -).log; n=$1; shift; ./dk python3 -u test/$n.py "$@" > $l 2>&1; echo "$n $*: $(tail -1 $l | cut -c1-300)"' _ {})
+	printf '%s\n' basic guest wifi wan vpn mgmt update "low 24" "uplink main" "uplink small" "uplink guard" "uplink mute" clock "lonely nobody" "lonely visit" | (cd $U; xargs -P "$J" -I{} bash -c 'set -- $1; l=../../build/userspace/lab/$(echo "$*" | tr " " -).log; n=$1; shift; ./dk python3 -u test/$n.py "$@" > $l 2>&1; echo "$n $*: $(tail -1 $l | cut -c1-300)"' _ {})
 	docker image inspect "${A8_IMAGE:-a8-build}-browser" >/dev/null 2>&1 && { (cd $U; test/dkb python3 -u test/ui.py > ../../$L/ui.log 2>&1); echo "ui: $(tail -1 $L/ui.log | cut -c1-300)"; }
 	(cd $U; ./dk env SLOW=,throttling.bps-write=100000 python3 -u test/slowflash.py > ../../$L/slowflash.log 2>&1); echo "slowflash: $(tail -1 $L/slowflash.log | cut -c1-300)"; }
 image(){

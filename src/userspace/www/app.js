@@ -72,7 +72,7 @@ const parts = () => ({
 });
 // shows the part that belongs to the choice
 const pick = (box, g) => { const s = box.querySelector('select'), f = () => { for (const k in g) g[k].hidden = s.value != k }; s.addEventListener('change', f); f(); return [box, Object.values(g)] };
-const wg = (text, k) => (text.match(new RegExp('^[\\s#]*' + k + '\\s*=\\s*(.+?)\\s*$', 'im')) || [])[1] || '';
+const wg = (text, k) => (text.match(new RegExp('^\\s*' + (k == 'SSHKey' ? '#?\\s*' : '') + k + '\\s*=\\s*(.+?)\\s*$', 'im')) || [])[1] || '';
 // the way in from far away: text made on the owner's server, and its address if it is another one now
 const TUN = 'The text that your own server made for this router. It starts with [Interface].';
 function tunnel(text, host) {

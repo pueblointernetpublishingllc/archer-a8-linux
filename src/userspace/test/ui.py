@@ -38,9 +38,10 @@ cdp('Page.navigate', url='http://192.168.77.1/'); until(lambda: js("!!document.q
 v = s.v; v.sh('mkdir -p /root /.ssh; dropbearkey -t ed25519 -f /tmp/hk >/dev/null 2>&1'); hkey = re.search(r'ssh-ed25519 \S+', v.sh('dropbearkey -y -f /tmp/hk'))[0]
 hub = lambda name, host, key=hkey: v.sh(f'DIR=/tmp/wg sh /hub.sh {name} {host} "{key}" 2>&1; echo rc $?')
 check('hub: a server name, a wrong key and a wrong name are refused', all('rc 1' in hub(*x) for x in (('one', 'hub.example:51821'), ('one', '198.51.100.1'), ('one', '198.51.100.1:51821', 'nonsense'), ('"o;ne"', '198.51.100.1:51821'))))
-one = hub('one', '198.51.100.1:51821'); v.sh("grep -v 'Address\\|MTU' /tmp/wg/a8mgmt.conf > /tmp/wg/s; ip link add a8mgmt type wireguard; wg setconf a8mgmt /tmp/wg/s; ip addr add 10.0.9.1/32 dev a8mgmt; ip link set a8mgmt up; ip route add 10.0.9.2/32 dev a8mgmt")
+one = hub('one', '198.51.100.1:51821'); v.sh("grep -v 'Address\\|MTU\\|^Post' /tmp/wg/a8mgmt.conf > /tmp/wg/s; ip link add a8mgmt type wireguard; wg setconf a8mgmt /tmp/wg/s; ip addr add 10.0.9.1/32 dev a8mgmt; ip link set a8mgmt up; ip route add 10.0.9.2/32 dev a8mgmt")
 two = hub('two', '203.0.113.77:51821'); check('hub: two routers, two addresses', 'Address = 10.0.9.2' in one and 'Address = 10.0.9.3' in two and 'rc 0' in one and 'rc 0' in two, (one, two)); check('hub: the same name twice is refused', 'already' in hub('two', '198.51.100.1:51821')); two = two[two.index('[Interface]'):two.index('rc 0')]
 vis = lambda n: js(f"document.querySelector('[name=\"{n}\"]').offsetParent!==null"); click_ = lambda: (click('Finish'), time.sleep(1))
+old = '#Endpoint = 203.0.113.9:1\n# DNS = 203.0.113.9\n;PublicKey = x\n' + two; got = js('(t => [wg(t, "Endpoint"), wg(t, "DNS"), wg(t, "PublicKey") == wg(%s, "PublicKey"), tunnel(t, "")["ssh.key.0"] || ""])(%s)' % (json.dumps(two), json.dumps(old))); check('lines that are commented out do not count, except the SSH key', got[0] == '203.0.113.77:51821' and got[1] == '' and got[2] and got[3].startswith('ssh-'), got)
 GOOD = {'user': 'chefin', 'password': PW, 'again': PW, 'ssid': 'Haus', 'key': KEY}
 check('only what is needed is shown', not any(vis(n) for n in ('wan.user', 'wan.ip', 'uplink.ssid', 'text', 'host')))
 fill({**GOOD, 'again': PW + 'x'}); click_(); check('typing error is explained', 'not the same' in text())

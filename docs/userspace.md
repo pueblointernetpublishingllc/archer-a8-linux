@@ -54,7 +54,7 @@ VPN page, "All traffic, and stop it if the VPN is down". While it is on:
 - Name lookups go through the VPN too. If your internet provider is chosen for lookups, the name server from the VPN configuration is used instead, or Quad9 if it names none.
 - Port forwards from the internet do not work.
 
-Outside the VPN stay: the tunnel itself, the lookup of the VPN server's own name, setting the clock, and the router's DHCP or PPPoE exchange with your provider.
+Outside the VPN stay: the tunnel itself, the management tunnel (if it is on), the lookup of the VPN server's own name, setting the clock, and the router's DHCP or PPPoE exchange with your provider.
 
 The rules are set before any other program starts, and they stay in place while settings change. The lab checks this by watching the wire (`test/vpn.py`). It was also checked on the real router with IPv4, including a restart with the VPN on.
 
@@ -74,6 +74,8 @@ The easy way: run [tools/hub-add-router.sh](../tools/hub-add-router.sh) as root 
 hub-add-router.sh cabin 192.0.2.1:51821 "ssh-ed25519 AAAA..."
 ```
 
+The first call also puts a firewall rule into that file (it needs `nft`): nothing can be opened from the tunnel, neither to the hub nor through it. Without it, somebody who takes the router and reads the keys from its flash could reach every service of the hub that listens on all addresses. For a hub made before this, the script prints the two lines to add.
+
 To remove a router, delete its `[Peer]` part from `/etc/wireguard/a8mgmt.conf` and restart `wg-quick@a8mgmt`.
 
 By hand, over the API or on the router, in one step:
@@ -89,6 +91,14 @@ New firmware, from the hub's side. The file is checked as on the page; `unsigned
 
 ```
 ssh root@10.0.9.2 "a8 update $(stat -c %s FILE.bin) unsigned" < FILE.bin
+```
+
+**The clock matters.** WireGuard refuses a handshake that is dated before the last one it has seen, and the router has no clock that runs without power. So it saves the time once a day and before every planned restart, and goes on from there. After a power cut the tunnel may stay down until a time server has answered, or at most for about a day if none can be reached. A step of more than 10 minutes needs two time servers that agree, one of them on the internet; if only one ever answers, its time is used after 5 to 7 minutes.
+
+If the tunnel stays down although the router has internet, the hub may have seen a handshake with a date in the future. Restart the interface on the hub, then it forgets that date:
+
+```
+systemctl restart wg-quick@a8mgmt
 ```
 
 What it cannot do: help when the place has no internet, or when a bad firmware is installed. There is one place for the firmware in flash, so somebody then has to upload a good file on the recovery page.

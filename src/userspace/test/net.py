@@ -42,7 +42,7 @@ class Isp:
     """Answers for 198.51.100.2: ARP; NTP at any address; plain DNS for 198.51.100.2; IPv6 on request"""
     IP = '198.51.100.2'; LL = 'fe80::1'
     def __init__(s, wire):
-        s.w = wire; s.ntp = 0; s.dns = 0; s.timebase = None; s.pd = None; s.router_ll = None; s.pings = []; s.v6seen = []; s.mute = False; wire.h.append(s.frame)
+        s.w = wire; s.ntp = 0; s.dns = 0; s.timebase = None; s.pd = None; s.router_ll = None; s.pings = []; s.v6seen = []; s.mute = False; s.says = {}; s.asked = []; wire.h.append(s.frame)
     def frame(s, f):
         et = struct.unpack('>H', f[12:14])[0]
         if et == 0x806 and f[20:22] == b'\0\1' and f[38:42] == ip4(s.IP): s.w.send(f[6:12], 0x806, struct.pack('>HHBBH', 1, 0x800, 6, 4, 2) + s.w.mac + ip4(s.IP) + f[22:32])
@@ -51,11 +51,14 @@ class Isp:
             if p[9] == 17:
                 sp, dp, n = struct.unpack('>HHH', p[h:h + 6]); d = p[h + 8:h + n]
                 r = None
-                if dp == 123 and len(d) >= 48 and not s.mute: s.ntp += 1; r = b'\x24\x02\x06\xec' + b'\0' * 20 + d[40:48] + b'\0' * 8 + struct.pack('>II', int(s.now()) + 2208988800 & 0xffffffff, 0)
+                if dp == 123 and len(d) >= 48 and not s.mute and s.at(dst): s.asked.append('.'.join(map(str, dst))); s.ntp += 1; r = b'\x24\x02\x06\xec' + b'\0' * 20 + d[40:48] + b'\0' * 8 + struct.pack('>II', int(s.at(dst)) + 2208988800 & 0xffffffff, 0)
                 if dp == 53: s.dns += 1; r = dnsans(d)
                 if r: s.w.send(f[6:12], 0x800, ipv4(dst, src, 17, udp(dst, src, dp, sp, r)))
         if et == 0x86dd and s.pd: s.v6(f, f[14:])
     def now(s): return s.timebase or time.time()
+    def at(s, dst):
+        """the time this server tells. says: address -> seconds it is off, None = it does not answer; '*' = all others"""
+        o = s.says.get('.'.join(map(str, dst)), s.says.get('*', 0)); return None if o is None else s.now() + o
     def ra(s, to='ff02::1', dst='33:33:00:00:00:01'):
         b = struct.pack('>BBHBBHII', 134, 0, 0, 64, 0xc0, 1800, 0, 0) + b'\x01\x01' + s.w.mac
         s.w.send(dst, 0x86dd, ipv6(ip6(s.LL), ip6(to), 58, l4(58, ip6(s.LL), ip6(to), b, 2)))
