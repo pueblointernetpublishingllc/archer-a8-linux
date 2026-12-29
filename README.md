@@ -21,7 +21,7 @@ Not here, on purpose: **finished firmware files.** Wi-Fi needs closed radio soft
 
 ## What works
 
-On the real router (versions 0.3-r4 to 0.3-r11, December 2026):
+On the real router (versions 0.3-r4 to 0.3-r13, December 2026):
 
 | | Result |
 |---|---|
@@ -43,7 +43,8 @@ Speeds are single measurements in one home. Yours will differ.
 ## Known problems
 
 - **Versions before 0.3-r8: do not use the wired internet port.** Uploads from a wired computer stopped all wired ports for good within seconds, until a restart. Fixed in patch 0059.
-- **Versions before 0.3-r10: Wi-Fi stops after some minutes** when a device on one of the router's own networks uses power saving, as phones and TVs do. Both bands then send nothing until the Wi-Fi is restarted. Fixed in patch 0061.
+- **Versions before 0.3-r10: Wi-Fi stops after some minutes** when a device on one of the router's own networks uses power saving, as phones and TVs do. Both bands then send nothing until the Wi-Fi is restarted. Fixed in patch 0061, for broadcasts.
+- **Versions before 0.3-r13: the same can happen when many small packets go to one sleeping device.** Since 0.3-r10 the router notices it and restarts its Wi-Fi when its internet comes over Wi-Fi. Fixed in patch 0063.
 - Once, the kernel crashed right after the 2.4 GHz network had been restarted. Patch 0062 closes a gap that fits the crash report. We could not make the crash happen again, so this is not proven.
 - 2.4 GHz channels 1-3 often send badly on this unit. "Automatic" does not choose them.
 - Once in about 38 starts, the router's own 5 GHz network sent no broadcasts until it was switched off and on. The cause is not known.
@@ -62,7 +63,7 @@ Speeds are single measurements in one home. Yours will differ.
 
 | | |
 |---|---|
-| `src/kernel/` | 61 patches for Linux 6.12.123, configurations, diagnostic image, tests |
+| `src/kernel/` | 62 patches for Linux 6.12.123, configurations, diagnostic image, tests |
 | `src/boot/` | boot stub, the tool that packs an image, tests with a virtual router |
 | `src/userspace/` | the router system: program `a8` (Rust), web page, build scripts, test lab |
 | `src/wifi/` | script that takes the radio software out of TP-Link's download, radio stand-in for tests |

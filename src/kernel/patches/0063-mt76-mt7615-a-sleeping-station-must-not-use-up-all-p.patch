@@ -1,0 +1,151 @@
+From 885dc78b35b569a04ffb066b69b46d685b1f7678 Mon Sep 17 00:00:00 2001
+From: Pueblo Internet Publishing LLC <pueblointernetpublishingllc@gmail.com>
+Date: Tue, 29 Dec 2026 18:26:41 +0000
+Subject: [PATCH] mt76: mt7615: a sleeping station must not use up all packet
+ numbers
+
+The chip keeps the packets of a station that sleeps. The airtime limit of
+mac80211 counts a small packet as a few microseconds and lets more than a
+thousand of them wait, but the MT7626 has 512 packet numbers for both bands.
+Without a number left, every packet is dropped, to everybody. Seen on an
+Archer A8 v1.6 after less than a minute with 10 small packets per second to
+one sleeping client. A client of an access point may now hold no more numbers
+than are still free.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/net/wireless/mediatek/mt76/mt76.h     | 34 ++++++++++++++++++-
+ .../net/wireless/mediatek/mt76/mt7615/mac.c   |  2 ++
+ .../wireless/mediatek/mt76/mt7615/pci_mac.c   |  2 +-
+ drivers/net/wireless/mediatek/mt76/tx.c       |  6 +++-
+ 4 files changed, 41 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/net/wireless/mediatek/mt76/mt76.h b/drivers/net/wireless/mediatek/mt76/mt76.h
+index d709b7415..1f873d57d 100644
+--- a/drivers/net/wireless/mediatek/mt76/mt76.h
++++ b/drivers/net/wireless/mediatek/mt76/mt76.h
+@@ -404,6 +404,8 @@ struct mt76_txwi_cache {
+ 		struct sk_buff *skb;
+ 		void *ptr;
+ 	};
++
++	u8 held_by;	/* table entry, for token_held[] */
+ };
+ 
+ struct mt76_rx_tid {
+@@ -875,6 +877,9 @@ struct mt76_dev {
+ 	u16 wed_token_count;
+ 	u16 token_count;
+ 	u16 token_size;
++	/* mt7615 family: packets inside the chip, in total and per table entry */
++	u16 token_total;
++	u16 token_held[128];
+ 
+ 	spinlock_t rx_token_lock;
+ 	struct idr rx_token;
+@@ -1728,12 +1733,18 @@ static inline void mt76_set_tx_blocked(struct mt76_dev *dev, bool blocked)
+ }
+ 
+ static inline int
+-mt76_token_get(struct mt76_dev *dev, struct mt76_txwi_cache **ptxwi)
++mt76_token_get(struct mt76_dev *dev, struct mt76_txwi_cache **ptxwi,
++	       struct mt76_wcid *wcid)
+ {
+ 	int token;
+ 
+ 	spin_lock_bh(&dev->token_lock);
+ 	token = idr_alloc(&dev->token, *ptxwi, 0, dev->token_size, GFP_ATOMIC);
++	if (token >= 0) {
++		(*ptxwi)->held_by = wcid->idx % ARRAY_SIZE(dev->token_held);
++		dev->token_held[(*ptxwi)->held_by]++;
++		dev->token_total++;
++	}
+ 	spin_unlock_bh(&dev->token_lock);
+ 
+ 	return token;
+@@ -1746,11 +1757,32 @@ mt76_token_put(struct mt76_dev *dev, int token)
+ 
+ 	spin_lock_bh(&dev->token_lock);
+ 	txwi = idr_remove(&dev->token, token);
++	if (txwi) {
++		dev->token_held[txwi->held_by]--;
++		dev->token_total--;
++	}
+ 	spin_unlock_bh(&dev->token_lock);
+ 
+ 	return txwi;
+ }
+ 
++/* The chip keeps the packets of a sleeping station. Airtime does not limit
++ * small ones: thousands may wait, but the MT7626 has 512 packet numbers for both
++ * bands. Without a number left nothing is sent any more, to nobody. So no
++ * client of an access point may hold more numbers than are still free.
++ */
++static inline bool
++mt76_token_share_used(struct mt76_dev *dev, struct ieee80211_txq *txq,
++		      struct mt76_wcid *wcid)
++{
++	if (!dev->token_total || !txq->sta ||
++	    txq->vif->type != NL80211_IFTYPE_AP)
++		return false;
++
++	return READ_ONCE(dev->token_held[wcid->idx % ARRAY_SIZE(dev->token_held)]) +
++	       READ_ONCE(dev->token_total) >= dev->token_size;
++}
++
+ void mt76_wcid_init(struct mt76_wcid *wcid);
+ void mt76_wcid_cleanup(struct mt76_dev *dev, struct mt76_wcid *wcid);
+ 
+diff --git a/drivers/net/wireless/mediatek/mt76/mt7615/mac.c b/drivers/net/wireless/mediatek/mt76/mt7615/mac.c
+index f9fea750d..2b4cc2f8d 100644
+--- a/drivers/net/wireless/mediatek/mt76/mt7615/mac.c
++++ b/drivers/net/wireless/mediatek/mt76/mt7615/mac.c
+@@ -2187,6 +2187,8 @@ void mt7615_tx_token_put(struct mt7615_dev *dev)
+ 	spin_lock_bh(&dev->mt76.token_lock);
+ 	idr_for_each_entry(&dev->mt76.token, txwi, id)
+ 		mt7615_txwi_free(dev, txwi);
++	memset(dev->mt76.token_held, 0, sizeof(dev->mt76.token_held));
++	dev->mt76.token_total = 0;
+ 	spin_unlock_bh(&dev->mt76.token_lock);
+ 	idr_destroy(&dev->mt76.token);
+ }
+diff --git a/drivers/net/wireless/mediatek/mt76/mt7615/pci_mac.c b/drivers/net/wireless/mediatek/mt76/mt7615/pci_mac.c
+index 4acf5c69b..98d2f58b4 100644
+--- a/drivers/net/wireless/mediatek/mt76/mt7615/pci_mac.c
++++ b/drivers/net/wireless/mediatek/mt76/mt7615/pci_mac.c
+@@ -92,7 +92,7 @@ int mt7615_tx_prepare_skb(struct mt76_dev *mdev, void *txwi_ptr,
+ 	t = (struct mt76_txwi_cache *)(txwi + mdev->drv->txwi_size);
+ 	t->skb = tx_info->skb;
+ 
+-	id = mt76_token_get(mdev, &t);
++	id = mt76_token_get(mdev, &t, wcid);
+ 	if (id < 0)
+ 		return id;
+ 
+diff --git a/drivers/net/wireless/mediatek/mt76/tx.c b/drivers/net/wireless/mediatek/mt76/tx.c
+index edb1de658..fdd05ca04 100644
+--- a/drivers/net/wireless/mediatek/mt76/tx.c
++++ b/drivers/net/wireless/mediatek/mt76/tx.c
+@@ -484,6 +484,9 @@ mt76_txq_send_burst(struct mt76_phy *phy, struct mt76_queue *q,
+ 	if (atomic_read(&wcid->non_aql_packets) >= MT_MAX_NON_AQL_PKT)
+ 		return 0;
+ 
++	if (mt76_token_share_used(dev, txq, wcid))
++		return 0;
++
+ 	skb = mt76_txq_dequeue(phy, mtxq);
+ 	if (!skb)
+ 		return 0;
+@@ -503,7 +506,8 @@ mt76_txq_send_burst(struct mt76_phy *phy, struct mt76_queue *q,
+ 		if (test_bit(MT76_RESET, &phy->state) || phy->offchannel)
+ 			return -EBUSY;
+ 
+-		if (stop || mt76_txq_stopped(q))
++		if (stop || mt76_txq_stopped(q) ||
++		    mt76_token_share_used(dev, txq, wcid))
+ 			break;
+ 
+ 		skb = mt76_txq_dequeue(phy, mtxq);
+-- 
+2.43.0
+
