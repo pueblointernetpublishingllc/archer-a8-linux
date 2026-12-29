@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Run once. Makes the build container and fetches everything that is not part of this repository into build/:
-# Linux 6.12.113, the user space sources, the Rust toolchain. Needs Docker, about 10 GB of disk, x86-64.
+# Linux 6.12.123, the user space sources, the Rust toolchain. Needs Docker, about 10 GB of disk, x86-64.
 #   ./setup.sh [step...]     steps: image sources rust kernel (default: all) | testtrees browser refs (only for the tests)
 set -euo pipefail
 cd "$(dirname "$0")"; R=$PWD; I=${A8_IMAGE:-a8-build}; mkdir -p build/dl build/out build/boot build/diag build/userspace/dl build/rust stock
-KV=6.12.113; KSHA=e09b6727e5c521253f0d41694900b9c38fb7604db7d35238a8197aa9f7de2428
+KV=6.12.123; KSHA=392e4f76ff9c70efabf4dc6d35ed340934b8b8c58e1c02fe8e19c53d842d37d5
 RUST=1.101.0; RUSTUP=1.29.4; RUSTUP_SHA=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
 in_box(){ docker run --rm --cpus "${CPUS:-3}" --memory 1800m ${NETOFF:+--network none} -u "$(id -u):$(id -g)" -e HOME=/tmp \
 	-e RUSTUP_HOME=/w/build/rust/rustup -e CARGO_HOME=/w/build/rust/cargo -v "$R:/w" -w /w "$I" "$@"; }

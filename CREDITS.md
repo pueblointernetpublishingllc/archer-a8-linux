@@ -18,7 +18,7 @@
 
 | Component | Licence |
 |---|---|
-| Linux 6.12.113 | GPL-2.0 |
+| Linux 6.12.123 | GPL-2.0 |
 | busybox 1.38.0 | GPL-2.0 |
 | dnsmasq 2.93 | GPL-2.0 or GPL-3.0 |
 | hostapd and wpa_supplicant 2.12.2 | BSD-3-Clause |

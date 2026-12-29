@@ -1,6 +1,8 @@
 # The kernel
 
-Linux 6.12.113 with 62 patches in `src/kernel/patches/`, applied in order.
+Linux 6.12.123 with 61 patches in `src/kernel/patches/`, applied in order. 6.12 is a longterm version, supported until December 2028. Number 0046 is missing: that fix is in 6.12.123.
+
+`setup.sh` does not touch kernel trees that are already there. To change to another kernel version, move `build/linux`, `build/kernel-*` and `build/userspace/linux-qemu` away first.
 
 | Patches | What | From |
 |---|---|---|
@@ -29,7 +31,7 @@ Things that cost time:
 - The PLL clocks have a 20 MHz parent. If it is missing in the device tree, every clock reads 0 Hz and the flash driver divides by zero.
 - The Ethernet power domain driver is not built without `CONFIG_PM`.
 - The network driver must not look for MediaTek's switch tag; this switch uses Realtek's.
-- Mainline's table for the nine 2.4 GHz radio pins of the MT7629 has only eight modes. The ninth was read past the end of the array.
+- Mainline's table for the nine 2.4 GHz radio pins of the MT7629 had only eight modes. The ninth was read past the end of the array. Fixed in 6.12.123.
 - The switch joins all ports after a reset. The first thing the driver does is to separate them.
 - A normal restart turned the watchdog off. A driver that hung then left the router dead until the plug was pulled.
 - **Do not read the switch's `registers` file under `/sys/kernel/debug/regmap/`.** It stops the wired ports until the next restart.

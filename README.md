@@ -21,7 +21,7 @@ Not here, on purpose: **finished firmware files.** Wi-Fi needs closed radio soft
 
 ## What works
 
-On the real router (versions 0.3-r4 to 0.3-r10, December 2026):
+On the real router (versions 0.3-r4 to 0.3-r11, December 2026):
 
 | | Result |
 |---|---|
@@ -62,7 +62,7 @@ Speeds are single measurements in one home. Yours will differ.
 
 | | |
 |---|---|
-| `src/kernel/` | 62 patches for Linux 6.12.113, configurations, diagnostic image, tests |
+| `src/kernel/` | 61 patches for Linux 6.12.123, configurations, diagnostic image, tests |
 | `src/boot/` | boot stub, the tool that packs an image, tests with a virtual router |
 | `src/userspace/` | the router system: program `a8` (Rust), web page, build scripts, test lab |
 | `src/wifi/` | script that takes the radio software out of TP-Link's download, radio stand-in for tests |

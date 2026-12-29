@@ -1,19 +1,19 @@
-From eb39b69ffea7e82e2409a146692214d8910780fb Mon Sep 17 00:00:00 2001
+From c86afbc5ea3ef97347134a703c16c1df40007891 Mon Sep 17 00:00:00 2001
 From: Pueblo Internet Publishing LLC <pueblointernetpublishingllc@gmail.com>
 Date: Sat, 26 Dec 2026 11:27:04 +0000
-Subject: [PATCH 48/50] net: phy: realtek: RTL8365MB: report the actual link
+Subject: [PATCH 47/61] net: phy: realtek: RTL8365MB: report the actual link
  speed
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- drivers/net/phy/realtek.c | 23 +++++++++++++++++++++++
+ drivers/net/phy/realtek/realtek_main.c | 23 +++++++++++++++++++++++
  1 file changed, 23 insertions(+)
 
-diff --git a/drivers/net/phy/realtek.c b/drivers/net/phy/realtek.c
-index 8ce5705af..02a7dcf51 100644
---- a/drivers/net/phy/realtek.c
-+++ b/drivers/net/phy/realtek.c
-@@ -687,6 +687,28 @@ static void rtlgen_decode_speed(struct phy_device *phydev, int val)
+diff --git a/drivers/net/phy/realtek/realtek_main.c b/drivers/net/phy/realtek/realtek_main.c
+index c166be011..d44268006 100644
+--- a/drivers/net/phy/realtek/realtek_main.c
++++ b/drivers/net/phy/realtek/realtek_main.c
+@@ -788,6 +788,28 @@ static void rtlgen_decode_speed(struct phy_device *phydev, int val)
  	}
  }
  
@@ -42,7 +42,7 @@ index 8ce5705af..02a7dcf51 100644
  static int rtlgen_read_status(struct phy_device *phydev)
  {
  	int ret, val;
-@@ -1520,6 +1542,7 @@ static struct phy_driver realtek_drvs[] = {
+@@ -1623,6 +1645,7 @@ static struct phy_driver realtek_drvs[] = {
  	}, {
  		PHY_ID_MATCH_EXACT(0x001cc942),
  		.name		= "RTL8365MB-VC Gigabit Ethernet",

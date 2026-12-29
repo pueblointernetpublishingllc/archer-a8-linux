@@ -1,7 +1,7 @@
-From cb4367f7e01b36c33e88618bef9baf34f5bbd5fd Mon Sep 17 00:00:00 2001
+From baa34eefa6d08cc767d3395d75fae6ca47ef44f5 Mon Sep 17 00:00:00 2001
 From: Pueblo Internet Publishing LLC <pueblointernetpublishingllc@gmail.com>
 Date: Mon, 28 Dec 2026 00:28:13 +0000
-Subject: [PATCH 62] mt76: drop an incomplete burst together with its
+Subject: [PATCH 61/61] mt76: drop an incomplete burst together with its
  station
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -10,10 +10,10 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  1 file changed, 32 insertions(+)
 
 diff --git a/drivers/net/wireless/mediatek/mt76/mac80211.c b/drivers/net/wireless/mediatek/mt76/mac80211.c
-index e1856664c..45756643f 100644
+index 98f05988c..f2396d9ff 100644
 --- a/drivers/net/wireless/mediatek/mt76/mac80211.c
 +++ b/drivers/net/wireless/mediatek/mt76/mac80211.c
-@@ -1571,6 +1571,36 @@ void mt76_wcid_init(struct mt76_wcid *wcid)
+@@ -1634,6 +1634,36 @@ void mt76_wcid_init(struct mt76_wcid *wcid)
  }
  EXPORT_SYMBOL_GPL(mt76_wcid_init);
  
@@ -50,7 +50,7 @@ index e1856664c..45756643f 100644
  void mt76_wcid_cleanup(struct mt76_dev *dev, struct mt76_wcid *wcid)
  {
  	struct mt76_phy *phy = mt76_dev_phy(dev, wcid->phy_idx);
-@@ -1578,6 +1608,8 @@ void mt76_wcid_cleanup(struct mt76_dev *dev, struct mt76_wcid *wcid)
+@@ -1641,6 +1671,8 @@ void mt76_wcid_cleanup(struct mt76_dev *dev, struct mt76_wcid *wcid)
  	struct sk_buff_head list;
  	struct sk_buff *skb;
  
@@ -58,7 +58,7 @@ index e1856664c..45756643f 100644
 +
  	mt76_tx_status_lock(dev, &list);
  	mt76_tx_status_skb_get(dev, wcid, -1, &list);
- 	mt76_tx_status_unlock(dev, &list);
+ 	idr_destroy(&wcid->pktid);
 -- 
 2.43.0
 
