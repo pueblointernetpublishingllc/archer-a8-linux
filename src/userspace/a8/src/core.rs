@@ -1972,6 +1972,9 @@ impl Core {
                         return (e, None);
                     }
                 }
+                if let Err(m) = n.servers(&self.c) {
+                    return (err(400, &m), None);
+                }
                 let r = self.commit(n);
                 if r.0 == 200 {
                     self.dirty = true

@@ -52,6 +52,7 @@ void *a8_ctx_server(const unsigned char *cert, unsigned cn, const unsigned char 
 	    wolfSSL_CTX_use_PrivateKey_buffer(c, key, kn, WOLFSSL_FILETYPE_ASN1) != WOLFSSL_SUCCESS) { wolfSSL_CTX_free(c); return 0; }
 	return c;
 }
+void a8_tls_free(struct a8tls *t);
 struct a8tls *a8_tls_new(void *ctx, int fd, const char *name, const unsigned char *pin)
 {
 	struct a8tls *t = calloc(1, sizeof *t);
@@ -63,7 +64,8 @@ struct a8tls *a8_tls_new(void *ctx, int fd, const char *name, const unsigned cha
 	wolfSSL_set_fd(t->s, fd);
 	if (name) {
 		wolfSSL_UseSNI(t->s, WOLFSSL_SNI_HOST_NAME, name, strlen(name));
-		if (!pin) wolfSSL_check_domain_name(t->s, name);
+		/* It refuses names it finds odd (an address, a single word), and would then accept the certificate of anybody. */
+		if (!pin && wolfSSL_check_domain_name(t->s, name) != WOLFSSL_SUCCESS) { a8_tls_free(t); return 0; }
 	}
 	if (pin) { memcpy(t->pin, pin, 32); t->has_pin = 1; }
 	return t;

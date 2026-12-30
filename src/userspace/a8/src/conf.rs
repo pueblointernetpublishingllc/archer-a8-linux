@@ -226,6 +226,11 @@ fn host(v: &str) -> bool {
                     .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
         })
 }
+/// Can a certificate prove this name? The TLS library only compares names with a dot and a letter in the last part.
+fn provable(v: &str) -> bool {
+    v.rsplit_once('.')
+        .is_some_and(|(_, l)| l.bytes().any(|c| c.is_ascii_alphabetic()) && !l.contains('_'))
+}
 pub fn cidr(v: &str) -> Option<(IpAddr, u8)> {
     let (a, p) = v.split_once('/')?;
     let (a, p) = (a.parse::<IpAddr>().ok()?, int(p)?);
@@ -483,6 +488,25 @@ impl Conf {
         self.0.iter().map(|(k, v)| (k.as_str(), v.as_str()))
     }
 
+    /// Servers whose certificate could not be checked are refused when they are entered. Not part of `consistent`: that
+    /// one also looks at stored settings, and would put the home network back to its defaults because of a name.
+    pub fn servers(&self, old: &Conf) -> Result<(), String> {
+        let new = |k: &str| self.get(k) != old.get(k);
+        let custom: Vec<&str> = self.get("dns.custom").split('|').collect();
+        if self.get("dns.mode") == "custom"
+            && (new("dns.mode") || new("dns.custom"))
+            && matches!(custom[..], [_, name, ""] if !name.is_empty() && !provable(name))
+        {
+            return Err("the DNS server needs its full name, like dns.example.net, or a key pin: its certificate is checked against it".into());
+        }
+        for (_, u) in self.list("dns.list") {
+            let host = u.trim_start_matches("https://").split('/').next();
+            if old.list("dns.list").all(|o| o.1 != u) && !host.is_some_and(provable) {
+                return Err("a block list needs a server with a full name, its certificate is checked against it".into());
+            }
+        }
+        Ok(())
+    }
     /// Checks that involve more than one setting.
     pub fn consistent(&self) -> Result<(), String> {
         let net = |k: &str| cidr4(self.get(k)).map(|(a, p)| (u32::from(a), p));
@@ -630,6 +654,37 @@ mod tests {
             assert!(c.set(k, v).is_err(), "{k}={v}")
         }
         assert!(c == Conf::default());
+    }
+    #[test]
+    fn names_a_certificate_can_prove() {
+        let old = Conf::default();
+        for (v, good) in [
+            ("9.9.9.9|dns.quad9.net|", true),
+            ("9.9.9.9||", true), // not encrypted
+            ("9.9.9.9|9.9.9.9|", false),
+            ("9.9.9.9|quad9|", false),
+            ("9.9.9.9|dns.x_y|", false),
+        ] {
+            let mut c = Conf::default();
+            c.set("dns.custom", v).unwrap();
+            assert!(c.servers(&old).is_ok(), "not in use: {v}");
+            c.set("dns.mode", "custom").unwrap();
+            assert_eq!(c.servers(&old).is_ok(), good, "{v}");
+            assert!(
+                c.consistent().is_ok() && c.servers(&c).is_ok(),
+                "stored: {v}"
+            )
+        }
+        let mut c = Conf::default();
+        c.set("dns.mode", "custom").unwrap();
+        let pin = b64(&[7; 32]);
+        c.set("dns.custom", &format!("9.9.9.9|quad9|{pin}"))
+            .unwrap();
+        assert!(c.servers(&old).is_ok());
+        c.set("dns.list.0", "https://192.0.2.1/a.txt").unwrap();
+        assert!(c.servers(&old).is_err());
+        c.set("dns.list.0", "https://lists.example/a.txt").unwrap();
+        assert!(c.servers(&old).is_ok())
     }
     #[test]
     fn round_trip() {

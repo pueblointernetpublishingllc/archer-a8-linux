@@ -86,6 +86,8 @@ t = Web(tls=True); check('HTTPS works', t('hello')[0] == 200)
 # --- unknown certificate authority
 time.sleep(1); print('dot fail', dot.fail - f0, getattr(dot, 'err', ''), r.sh('a8 log')[-600:])
 o = ns('good.example'); check('DNS server with a false certificate is not believed', '93.184.215.6' not in o and dot.n == n0, (o[-120:], dot.n - n0))
+for name in ('9.9.9.9', 'quad9'): check(f'"{name}" as the name of an encrypted server is refused, no certificate can prove it', w('set', {'dns.mode': 'custom', 'dns.custom': f'9.9.9.9|{name}|'})[0] == 400)
+dot.cert('wrongname'); dot.drop(); n0 = dot.n; time.sleep(3); o = ns('other.example'); check('DNS server with the certificate of another server is not believed', dot.n == n0, dot.n - n0)
 dot.cert('good'); o = until(lambda: '93.184.215.6' in ns('good.example'), 70, 2); check('and it recovers when the certificate is right again', o)
 # --- block list
 check('block list on', w('set', {'dns.block': '1', 'dns.list.0': 'https://lists.example/hosts.txt', 'dns.deny.0': 'denied.example'})[0] == 200)
