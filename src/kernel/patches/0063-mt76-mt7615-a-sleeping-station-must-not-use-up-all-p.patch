@@ -1,4 +1,4 @@
-From 885dc78b35b569a04ffb066b69b46d685b1f7678 Mon Sep 17 00:00:00 2001
+From ac2c0a03d2666c0e6ff6f4bd3e0ee7a366606e4e Mon Sep 17 00:00:00 2001
 From: Pueblo Internet Publishing LLC <pueblointernetpublishingllc@gmail.com>
 Date: Tue, 29 Dec 2026 18:26:41 +0000
 Subject: [PATCH] mt76: mt7615: a sleeping station must not use up all packet
@@ -9,19 +9,20 @@ mac80211 counts a small packet as a few microseconds and lets more than a
 thousand of them wait, but the MT7626 has 512 packet numbers for both bands.
 Without a number left, every packet is dropped, to everybody. Seen on an
 Archer A8 v1.6 after less than a minute with 10 small packets per second to
-one sleeping client. A client of an access point may now hold no more numbers
-than are still free.
+one sleeping client. A client of an access point may now hold no more than a
+quarter of the numbers that are still free. With "as many as are still free"
+eight sleeping clients left 2 of the 512, now they leave 84.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- drivers/net/wireless/mediatek/mt76/mt76.h     | 34 ++++++++++++++++++-
+ drivers/net/wireless/mediatek/mt76/mt76.h     | 36 ++++++++++++++++++-
  .../net/wireless/mediatek/mt76/mt7615/mac.c   |  2 ++
  .../wireless/mediatek/mt76/mt7615/pci_mac.c   |  2 +-
  drivers/net/wireless/mediatek/mt76/tx.c       |  6 +++-
- 4 files changed, 41 insertions(+), 3 deletions(-)
+ 4 files changed, 43 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/net/wireless/mediatek/mt76/mt76.h b/drivers/net/wireless/mediatek/mt76/mt76.h
-index d709b7415..1f873d57d 100644
+index d709b7415..d46e17b38 100644
 --- a/drivers/net/wireless/mediatek/mt76/mt76.h
 +++ b/drivers/net/wireless/mediatek/mt76/mt76.h
 @@ -404,6 +404,8 @@ struct mt76_txwi_cache {
@@ -63,7 +64,7 @@ index d709b7415..1f873d57d 100644
  	spin_unlock_bh(&dev->token_lock);
  
  	return token;
-@@ -1746,11 +1757,32 @@ mt76_token_put(struct mt76_dev *dev, int token)
+@@ -1746,11 +1757,34 @@ mt76_token_put(struct mt76_dev *dev, int token)
  
  	spin_lock_bh(&dev->token_lock);
  	txwi = idr_remove(&dev->token, token);
@@ -79,7 +80,9 @@ index d709b7415..1f873d57d 100644
 +/* The chip keeps the packets of a sleeping station. Airtime does not limit
 + * small ones: thousands may wait, but the MT7626 has 512 packet numbers for both
 + * bands. Without a number left nothing is sent any more, to nobody. So no
-+ * client of an access point may hold more numbers than are still free.
++ * client of an access point may hold more than a quarter of the numbers that
++ * are still free: 103 for the first that sleeps, and after eight of them 84 are
++ * left for the others.
 + */
 +static inline bool
 +mt76_token_share_used(struct mt76_dev *dev, struct ieee80211_txq *txq,
@@ -89,7 +92,7 @@ index d709b7415..1f873d57d 100644
 +	    txq->vif->type != NL80211_IFTYPE_AP)
 +		return false;
 +
-+	return READ_ONCE(dev->token_held[wcid->idx % ARRAY_SIZE(dev->token_held)]) +
++	return 4 * READ_ONCE(dev->token_held[wcid->idx % ARRAY_SIZE(dev->token_held)]) +
 +	       READ_ONCE(dev->token_total) >= dev->token_size;
 +}
 +
