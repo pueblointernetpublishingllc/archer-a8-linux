@@ -1,0 +1,84 @@
+From 2bb47e47e86611623892472875218145fbe8d850 Mon Sep 17 00:00:00 2001
+From: Pueblo Internet Publishing LLC <pueblointernetpublishingllc@gmail.com>
+Date: Wed, 30 Dec 2026 07:39:47 +0000
+Subject: [PATCH 64/64] mt76: a station that may not send now goes to the end
+ of the queue
+
+mt76_txq_send_burst() sends nothing for a station that has used up its share
+of packet numbers. ieee80211_return_txq() then puts that station back at the
+head of the list, the next ieee80211_next_txq() finds it there again in the
+same round and ends the round: nobody behind it is served. Seen on an Archer
+A8 v1.6: with one sleeping client at its limit nothing was sent to any other
+client of the same band for half a minute and longer, with the air free and
+packets from the clients still coming in. Let the others go first.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/net/wireless/mediatek/mt76/tx.c |  2 ++
+ include/net/mac80211.h                  | 12 ++++++++++++
+ net/mac80211/tx.c                       | 13 +++++++++++++
+ 3 files changed, 27 insertions(+)
+
+diff --git a/drivers/net/wireless/mediatek/mt76/tx.c b/drivers/net/wireless/mediatek/mt76/tx.c
+index fdd05ca04..ae26e6d9b 100644
+--- a/drivers/net/wireless/mediatek/mt76/tx.c
++++ b/drivers/net/wireless/mediatek/mt76/tx.c
+@@ -580,6 +580,8 @@ mt76_txq_schedule_list(struct mt76_phy *phy, enum mt76_txq_id qid)
+ 			n_frames = mt76_txq_send_burst(phy, q, mtxq, wcid);
+ 
+ 		ieee80211_return_txq(phy->hw, txq, false);
++		if (!n_frames)
++			ieee80211_txq_to_tail(phy->hw, txq);
+ 
+ 		if (unlikely(n_frames < 0))
+ 			return n_frames;
+diff --git a/include/net/mac80211.h b/include/net/mac80211.h
+index ecbba77cc..fda10240e 100644
+--- a/include/net/mac80211.h
++++ b/include/net/mac80211.h
+@@ -7430,6 +7430,18 @@ static inline void ieee80211_txq_schedule_end(struct ieee80211_hw *hw, u8 ac)
+ void __ieee80211_schedule_txq(struct ieee80211_hw *hw,
+ 			      struct ieee80211_txq *txq, bool force);
+ 
++/**
++ * ieee80211_txq_to_tail - let the other TXQs go first
++ *
++ * @hw: pointer as obtained from ieee80211_alloc_hw()
++ * @txq: pointer obtained from station or virtual interface
++ *
++ * For a TXQ that has packets but may not send now for a reason only the driver
++ * knows. ieee80211_return_txq() puts it at the head of the list, where it ends
++ * the round for all that wait behind it.
++ */
++void ieee80211_txq_to_tail(struct ieee80211_hw *hw, struct ieee80211_txq *txq);
++
+ /**
+  * ieee80211_schedule_txq - schedule a TXQ for transmission
+  *
+diff --git a/net/mac80211/tx.c b/net/mac80211/tx.c
+index 8d9f9927c..1f878341e 100644
+--- a/net/mac80211/tx.c
++++ b/net/mac80211/tx.c
+@@ -4307,6 +4307,19 @@ void __ieee80211_schedule_txq(struct ieee80211_hw *hw,
+ }
+ EXPORT_SYMBOL(__ieee80211_schedule_txq);
+ 
++void ieee80211_txq_to_tail(struct ieee80211_hw *hw, struct ieee80211_txq *txq)
++{
++	struct ieee80211_local *local = hw_to_local(hw);
++	struct txq_info *txqi = to_txq_info(txq);
++
++	spin_lock_bh(&local->active_txq_lock[txq->ac]);
++	if (!list_empty(&txqi->schedule_order))
++		list_move_tail(&txqi->schedule_order,
++			       &local->active_txqs[txq->ac]);
++	spin_unlock_bh(&local->active_txq_lock[txq->ac]);
++}
++EXPORT_SYMBOL(ieee80211_txq_to_tail);
++
+ DEFINE_STATIC_KEY_FALSE(aql_disable);
+ 
+ bool ieee80211_txq_airtime_check(struct ieee80211_hw *hw,
+-- 
+2.43.0
+

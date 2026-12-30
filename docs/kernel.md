@@ -1,6 +1,6 @@
 # The kernel
 
-Linux 6.12.123 with 62 patches in `src/kernel/patches/`, applied in order. 6.12 is a longterm version, supported until December 2028. Number 0046 is missing: that fix is in 6.12.123.
+Linux 6.12.123 with 63 patches in `src/kernel/patches/`, applied in order. 6.12 is a longterm version, supported until December 2028. Number 0046 is missing: that fix is in 6.12.123.
 
 `setup.sh` does not touch kernel trees that are already there. To change to another kernel version, move `build/linux`, `build/kernel-*` and `build/userspace/linux-qemu` away first.
 
@@ -15,6 +15,7 @@ Linux 6.12.123 with 62 patches in `src/kernel/patches/`, applied in order. 6.12 
 | 0051-0058 | speed | this project |
 | 0059-0060 | a stopped Ethernet transmitter; restart after a crash | this project |
 | 0061-0063 | Wi-Fi that stops when a device sleeps (0061, 0063); a half-received burst after a network restart (0062) | this project |
+| 0064 | One device that may not send held up all others on its band | this project |
 
 The MT7626 is a close relative of the MT7629, which Linux knows. Most drivers needed little more than a new name. The hard parts were starting the Ethernet side from cold, and the radio.
 
