@@ -50,7 +50,7 @@ Without a key every update counts as unsigned, and the page asks you to confirm 
 None of these touch a real router.
 
     ./setup.sh testtrees        # register model of the chip
-    ./setup.sh browser refs     # optional: browser test, boot loader of an Archer C6 v4
+    ./setup.sh browser hubtest refs   # optional: browser test, server side of the management tunnel, boot loader of an Archer C6 v4
     ./test.sh prepare
     ./test.sh                   # or: ./test.sh unit | lab | image
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Run once. Makes the build container and fetches everything that is not part of this repository into build/:
 # Linux 6.12.123, the user space sources, the Rust toolchain. Needs Docker, about 10 GB of disk, x86-64.
-#   ./setup.sh [step...]     steps: image sources rust kernel (default: all) | testtrees browser refs (only for the tests)
+#   ./setup.sh [step...]     steps: image sources rust kernel (default: all) | testtrees browser hubtest refs (only for the tests)
 set -euo pipefail
 cd "$(dirname "$0")"; R=$PWD; I=${A8_IMAGE:-a8-build}; mkdir -p build/dl build/out build/boot build/diag build/userspace/dl build/rust stock
 KV=6.12.123; KSHA=392e4f76ff9c70efabf4dc6d35ed340934b8b8c58e1c02fe8e19c53d842d37d5
@@ -24,6 +24,7 @@ patched(){ NETOFF=1 in_box sh -c 'cd /w/'"$1"' && git -c user.name=a8 -c user.em
 modelled(){ patched "$1"; NETOFF=1 in_box git -C "/w/$1" apply /w/src/kernel/patches-test/0001-regmodel-test-only.patch; }
 image(){ docker build -t "$I" docker; }
 browser(){ docker build -t "$I-browser" --build-arg "BASE=$I" -f docker/Dockerfile.browser docker; }
+hubtest(){ docker build -t "$I-hub" -f docker/Dockerfile.hub docker; }
 sources(){
 	local p=(); get $KSHA build/dl/linux-$KV.tar.xz "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$KV.tar.xz" & p+=($!)
 	while read -r sha file url _; do get "$sha" "build/userspace/dl/$file" "$url" & p+=($!); done < <(grep '^[0-9a-f]\{64\} ' src/userspace/sources.sha256)
@@ -45,5 +46,5 @@ refs(){ # other people's repositories that some tests read; nothing from them en
 	one uboot-c88 https://github.com/a-andre/u-boot_mt7626_archer_c88 d989f455e75b97d3563f07c18b51c8b7c1b6c7d0
 	one c6-re https://github.com/hacefresko/TP-Link-Archer-C6-EU-re 30d379a2b9b2113347151ff3cfa7e120a5b098e1; }
 [ $# -gt 0 ] || set -- image sources rust kernel
-for s; do case $s in image|sources|rust|kernel|testtrees|browser|refs) echo "=== $s"; $s;; *) echo "unknown step: $s"; exit 1;; esac; done
+for s; do case $s in image|sources|rust|kernel|testtrees|browser|hubtest|refs) echo "=== $s"; $s;; *) echo "unknown step: $s"; exit 1;; esac; done
 echo "done"

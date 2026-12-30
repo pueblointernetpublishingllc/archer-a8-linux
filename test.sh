@@ -3,7 +3,8 @@
 # All tests on emulated machines; no real router is touched. Needs ./setup.sh, ./setup.sh testtrees and ./build.sh first.
 #   ./test.sh prepare        build what the tests need (once, and after a change)
 #   ./test.sh unit | lab | image [IMAGE]      or no argument for all three. JOBS = tests at the same time (default 2)
-# lab:   router, provider and clients as virtual machines. The browser test runs if ./setup.sh browser was done.
+# lab:   router, provider and clients as virtual machines. The browser test runs if ./setup.sh browser was done, the test of the
+#        tunnel's server side if ./setup.sh hubtest was done.
 # image: the finished file on a register model of the chip. After ./setup.sh refs also on the boot loader of an Archer C6 v4,
 #        and with the first 0x25000 bytes of your own backup at stock/own-boot.bin on that of your router.
 set -uo pipefail
@@ -17,6 +18,7 @@ unit(){ (cd $U; ./rk ./test-host.sh | grep "test result" | head -1); }
 lab(){
 	printf '%s\n' basic guest wifi wan vpn mgmt update "low 24" "uplink main" "uplink small" "uplink guard" "uplink mute" clock "lonely nobody" "lonely visit" | (cd $U; xargs -P "$J" -I{} bash -c 'set -- $1; l=../../build/userspace/lab/$(echo "$*" | tr " " -).log; n=$1; shift; ./dk python3 -u test/$n.py "$@" > $l 2>&1; echo "$n $*: $(tail -1 $l | cut -c1-300)"' _ {})
 	docker image inspect "${A8_IMAGE:-a8-build}-browser" >/dev/null 2>&1 && { (cd $U; test/dkb python3 -u test/ui.py > ../../$L/ui.log 2>&1); echo "ui: $(tail -1 $L/ui.log | cut -c1-300)"; }
+	docker image inspect "${A8_IMAGE:-a8-build}-hub" >/dev/null 2>&1 && { $U/test/hub.sh > $L/hub.log 2>&1; echo "hub: $(tail -1 $L/hub.log | cut -c1-300)"; }
 	(cd $U; ./dk env SLOW=,throttling.bps-write=100000 python3 -u test/slowflash.py > ../../$L/slowflash.log 2>&1); echo "slowflash: $(tail -1 $L/slowflash.log | cut -c1-300)"; }
 image(){
 	export IMG=/w/${1:-build/out/a8-router.bin} I
@@ -28,4 +30,4 @@ image(){
 	[ ! -f refs/git/c6-re/dumped_flash/flash.bin ] || t="$t $(echo c6:{start,crash,again,restart,damaged,recover})"
 	[ ! -f stock/own-boot.bin ] || t="$t $(echo own:{start,crash,again,restart,damaged,recover})"
 	printf '%s\n' $t | xargs -P "$J" -I{} bash -c 'one {}'; }
-case "${1:-}" in "") unit; lab; image;; prepare|unit|lab|image) "$@";; *) sed -n 3,9p "$0";; esac
+case "${1:-}" in "") unit; lab; image;; prepare|unit|lab|image) "$@";; *) sed -n 3,10p "$0";; esac

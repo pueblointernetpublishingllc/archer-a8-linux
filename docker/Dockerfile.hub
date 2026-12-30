@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Only for the test of tools/hub-add-router.sh (src/userspace/test/hub.sh)
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends wireguard-tools nftables iproute2 iputils-ping netcat-openbsd && rm -rf /var/lib/apt/lists/*

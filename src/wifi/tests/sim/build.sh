@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: ISC
 # Builds the User Mode Linux kernel with our driver, and the radio stand-in.
-# Runs inside the build container. Needs build/wifi-a8/linux = 6.12.113 with
+# Runs inside the build container. Needs build/wifi-a8/linux = 6.12.123 with
 # src/wifi/patches applied, and in build/wifi-a8/fwroot the files
 # mediatek/mt7626_*.bin (tools/extract-wifi-blobs.py) and regulatory.db.
 set -e
