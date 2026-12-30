@@ -392,16 +392,15 @@ impl Conn {
         // refused in the middle of a big upload: swallow the rest for a moment, or the browser never shows our answer
         if let Some(d) = self.drain {
             let mut b = [0u8; 4096];
-            loop {
+            for _ in 0..16 {
                 match self.s.read(&mut b) {
                     Ok(0) => return Ok(Some(false)),
-                    Ok(_) if d.elapsed() < Duration::from_secs(10) => {}
-                    Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                        return Ok(Some(d.elapsed() < Duration::from_secs(10)));
-                    }
-                    _ => return Ok(Some(false)),
+                    Ok(_) => {}
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                    Err(e) => return Err(e),
                 }
-            }
+            } // and then it is the others' turn
+            return Ok(Some(d.elapsed() < Duration::from_secs(10)));
         }
         if ready || self.up.is_some() || matches!(self.s, Stream::Tls(_)) {
             let mut b = [0u8; 16384];
