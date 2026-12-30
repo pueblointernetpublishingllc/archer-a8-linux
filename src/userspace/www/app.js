@@ -155,7 +155,7 @@ const pages = {
     const txt = k => list(k).map(x => x[1]).join('\n');
     put(h('h1', {}, 'Name lookup and filter'),
       form('Name lookup (DNS)', [m, c, field('dns.force', 'Make all devices use this router for lookups', 'check')], v => save({ ...(v['dns.mode'] == 'custom' ? { 'dns.custom': [v.cip, v.cn, v.cp].join('|') } : {}), 'dns.mode': v['dns.mode'], 'dns.force': v['dns.force'] })),
-      form('Ad and tracker filter', [field('dns.block', 'On', 'check'), field('l', 'List addresses', 'area', { value: urls, help: 'https:// addresses of lists, one per line, up to 4. They are downloaded once a day.' }), h('button', { type: 'button', class: 'plain', onclick: e => { e.target.form.elements.l.value = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt' } }, 'Suggest a list'),
+      form('Ad and tracker filter', [field('dns.block', 'On', 'check'), field('l', 'List addresses', 'area', { value: urls, help: 'https:// addresses of lists, one per line, up to 4. They are downloaded once a day.' }), h('button', { type: 'button', class: 'plain', onclick: e => { e.target.form.elements.l.value = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt' } }, 'Suggest a list'),
         field('d', 'Also block', 'area', { value: txt('dns.deny'), help: 'One name per line, including everything below it.' }), field('a', 'Never block', 'area', { value: txt('dns.allow') })],
         v => save({ 'dns.block': v['dns.block'], ...lines('dns.list', 4)(v.l), ...lines('dns.deny', 64)(v.d), ...lines('dns.allow', 64)(v.a) })));
   }],
