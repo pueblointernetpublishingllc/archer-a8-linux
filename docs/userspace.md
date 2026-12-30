@@ -93,7 +93,7 @@ New firmware, from the hub's side. The file is checked as on the page; `unsigned
 ssh root@10.0.9.2 "a8 update $(stat -c %s FILE.bin) unsigned" < FILE.bin
 ```
 
-**The clock matters.** WireGuard refuses a handshake that is dated before the last one it has seen, and the router has no clock that runs without power. So it saves the time once a day and before every planned restart, and goes on from there. After a power cut the tunnel may stay down until a time server has answered, or at most for about a day if none can be reached. A step of more than 10 minutes needs two time servers that agree, one of them on the internet; if only one ever answers, its time is used after 5 to 7 minutes.
+**The clock matters.** WireGuard refuses a handshake that is dated before the last one it has seen, and the router has no clock that runs without power. So it saves the time once a day and before every planned restart, whether a time server has answered or not, and goes on from there. After a power cut the tunnel may stay down until a time server has answered, or at most for about a day if none can be reached. A step of more than 10 minutes needs two time servers that agree, one of them on the internet; if only one ever answers, its time is used after 5 to 7 minutes.
 
 If the tunnel stays down although the router has internet, the hub may have seen a handshake with a date in the future. Restart the interface on the hub, then it forgets that date:
 

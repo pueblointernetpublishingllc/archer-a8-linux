@@ -2702,15 +2702,6 @@ impl Core {
                     // often enough to notice when the internet stops working behind a connection that looks fine
                     (self.clock.next, self.clock.wait) =
                         (Instant::now() + Duration::from_secs(64), 4);
-                    // Remember the date for the next start, once a day. The hub of the management tunnel refuses a
-                    // handshake that is older than the last one it has seen, so a clock far behind keeps us out.
-                    let last = self.c.get("time.last").parse::<i64>().unwrap_or(0);
-                    if (t - last).abs() > 86400 {
-                        self.keep_time();
-                        if self.ready() {
-                            let _ = self.save();
-                        }
-                    }
                     return;
                 }
             }
@@ -2794,6 +2785,9 @@ impl Core {
             }
         }
     }
+    /// Remember the time for the next start. The hub of the management tunnel refuses a handshake that is older than the
+    /// last one it has seen, so a clock far behind keeps us out. It does not matter whether a time server has answered:
+    /// without one the clock is the time saved last plus the time since then, still nearer to the truth than the old one.
     fn keep_time(&mut self) {
         let _ = self.c.set("time.last", &now().to_string());
     }
@@ -2864,6 +2858,11 @@ impl Core {
             self.measured(&d, 0, "no answer")
         }
         self.sntp();
+        let last = self.c.get("time.last").parse::<i64>().unwrap_or(0);
+        if self.ready() && (now() - last).abs() > 86400 {
+            self.keep_time();
+            let _ = self.save();
+        }
         for five in [false, true] {
             self.air[five as usize] = self
                 .radios
@@ -3046,7 +3045,7 @@ impl Core {
         if calm {
             let _ = self.c.set("radio.state", "");
         }
-        let time = self.clock.synced && self.ready() && what != Later::Factory;
+        let time = self.ready() && what != Later::Factory;
         if time {
             self.keep_time() // the next start goes on from here until a time server answers
         }

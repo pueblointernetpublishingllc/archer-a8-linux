@@ -19,8 +19,15 @@ st = w('set', {'ssh.on': '1', 'ssh.key.0': hkey, 'mgmt.on': '1', 'mgmt.key': ck,
 I.says = {'*': None}; w('reboot'); r.wait('Restarting system', 60); r.stop(); t0 = seen()	# by the hub's clock
 r = router(fresh=False, extra=RTC); shell(r); until(lambda: w('hello')[0] == 200, 30); w('login', {'password': PW}); o = off(); check('after the restart the clock goes on from where it was', abs(o - HOURS20) < 30, o)
 check('without any time server the hub lets the router in again', until(lambda: seen() > t0 and ssh(), 90, 3), (seen(), t0)); check('the clock is not called set', not S()['synced'])
+# still no time server: 30 days go by, then the power fails; 20 hours more, then a planned restart. The clock may not go back to its last answer.
+def later(sec): r.sh(f'/mnt/busybox date -s @$(( $(date +%s) + {sec} ))'); return off()
+def again(r): r.stop(); r = router(fresh=False, extra=RTC); shell(r); until(lambda: w('hello')[0] == 200, 30); w('login', {'password': PW}); return r
+at = later(30 * 86400); time.sleep(12); check('the hub sees the router a month later', until(ssh, 200, 3)); t0 = seen()
+r = again(r); o = off(); check('power cut after a month without a time server: the clock is less than a day behind', abs(o - at) < 86400, (o, at)); check('and still not called set', not S()['synced'])
+at = later(HOURS20); w('reboot'); r.wait('Restarting system', 60); r = again(r); o = off(); check('planned restart without a time server: the clock goes on', abs(o - at) < 60, (o, at))
+check('and the hub lets the router in', until(lambda: seen() > t0 and ssh(), 90, 3), (seen(), t0))
 # one server alone, an hour ahead of us
-I.says = {'*': None, DHCP: HOURS20 + 3600}; time.sleep(100); o = off(); check('one server alone is not believed at once', abs(o - HOURS20) < 30 and not S()['synced'], (o, I.asked[-3:]))
-check('but after five minutes, better than none', until(lambda: abs(off() - HOURS20 - 3600) < 30, 420, 5), off()); l = json.dumps(w('log')[1]); check('and the log says so', 'nobody confirms' in l, l[-400:])
+I.says = {'*': None, DHCP: at + 3600}; time.sleep(100); o = off(); check('one server alone is not believed at once', abs(o - at) < 60 and not S()['synced'], (o, I.asked[-3:]))
+check('but after five minutes, better than none', until(lambda: abs(off() - at - 3600) < 30, 420, 5), off()); l = json.dumps(w('log')[1]); check('and the log says so', 'nobody confirms' in l, l[-400:])
 I.says = {'*': HOURS20}; check('back when two agree again', until(lambda: abs(off() - HOURS20) < 30, 200, 5), off())
 print(f'{sum(x[1] for x in res)} of {len(res)} passed; failed: {[n for n, ok in res if not ok]}')
