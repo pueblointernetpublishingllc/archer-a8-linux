@@ -1993,9 +1993,13 @@ impl Core {
                             return (err(400, &m.replace("admin.name", "the user name")), None);
                         }
                         let _ = n.set("admin.pass", &pwhash(a("password")));
-                        self.sess.clear();
                         let r = self.commit(n);
-                        if r.0 == 200 { self.login(ip) } else { r }
+                        if r.0 == 200 {
+                            self.sess.clear();
+                            self.login(ip)
+                        } else {
+                            r
+                        }
                     }
                 },
             },
